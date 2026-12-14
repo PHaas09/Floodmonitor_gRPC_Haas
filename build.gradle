@@ -2,24 +2,56 @@ plugins {
     id 'java'
     id 'org.springframework.boot' version '3.5.16'
     id 'io.spring.dependency-management' version '1.1.7'
+    id 'com.google.protobuf' version '0.9.6'
 }
 
 group = 'com.example'
-version = '1.0.0'
+version = '2.0.0'
 
 repositories {
     mavenCentral()
 }
 
+def grpcVersion = '1.86.0'
+def protobufVersion = '3.25.9'   // dieselbe Version, die grpc-protobuf mitbringt
+
 dependencies {
+    // REST (aus GK7.1, bleibt parallel verfuegbar)
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-xml'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.17'
 
+    // gRPC
+    implementation "io.grpc:grpc-netty-shaded:${grpcVersion}"   // HTTP/2-Transport
+    implementation "io.grpc:grpc-protobuf:${grpcVersion}"
+    implementation "io.grpc:grpc-stub:${grpcVersion}"
+    implementation "io.grpc:grpc-services:${grpcVersion}"       // Server Reflection (grpcurl, Postman)
+    compileOnly 'org.apache.tomcat:annotations-api:6.0.53'      // @Generated in den erzeugten Stubs (Java 9+)
+
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation "io.grpc:grpc-inprocess:${grpcVersion}"  // In-Process-Server und -Channel fuer Tests
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Erzeugt beim Build aus src/main/proto die Java-Klassen und gRPC-Stubs (build/generated/source/proto)
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${protobufVersion}"
+    }
+    plugins {
+        grpc {
+            artifact = "io.grpc:protoc-gen-grpc-java:${grpcVersion}"
+        }
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            task.plugins {
+                grpc {}
+            }
+        }
+    }
 }
 
 tasks.withType(JavaCompile).configureEach {

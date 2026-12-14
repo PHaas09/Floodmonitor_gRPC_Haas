@@ -1,0 +1,143 @@
+// gRPC-Vertrag des Hochwasser-Fruehwarnsystems (Version v1).
+//
+// Regeln fuer Aenderungen (Abwaertskompatibilitaet):
+//  - vorhandene Feldnummern nie aendern oder wiederverwenden
+//  - geloeschte Felder als "reserved" markieren
+//  - neue Felder nur mit neuen Nummern hinzufuegen
+syntax = "proto3";
+
+package floodmonitor.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_package = "com.example.floodmonitor.grpc.v1";
+option java_multiple_files = true;
+option java_outer_classname = "FloodMonitorProto";
+
+service FloodMonitorService {
+  // Stationen, optional gefiltert
+  rpc ListStations(ListStationsRequest)
+      returns (ListStationsResponse);
+
+  // eine Station; NOT_FOUND, wenn es sie nicht gibt
+  rpc GetStation(GetStationRequest)
+      returns (Station);
+
+  // letzte gespeicherte Messung einer Station
+  rpc GetLatestMeasurement(GetLatestMeasurementRequest)
+      returns (Measurement);
+
+  // historische Messungen (neueste zuerst)
+  rpc ListMeasurements(ListMeasurementsRequest)
+      returns (ListMeasurementsResponse);
+
+  // aktuelle Warnungen (WARNING oder CRITICAL, nicht veraltet)
+  rpc ListAlerts(ListAlertsRequest)
+      returns (ListAlertsResponse);
+
+  // neue Messungen live empfangen (Server-Streaming)
+  rpc SubscribeMeasurements(SubscribeMeasurementsRequest)
+      returns (stream Measurement);
+}
+
+// ---------- Enums ----------
+
+enum WarningLevel {
+  WARNING_LEVEL_UNSPECIFIED = 0;  // kein Wert angegeben (bei Filtern: nicht filtern)
+  WARNING_LEVEL_NORMAL = 1;
+  WARNING_LEVEL_WARNING = 2;
+  WARNING_LEVEL_CRITICAL = 3;
+  WARNING_LEVEL_UNKNOWN = 4;      // keine aktuelle, gueltige Messung
+}
+
+enum StationStatus {
+  STATION_STATUS_UNSPECIFIED = 0;
+  STATION_STATUS_ONLINE = 1;
+  STATION_STATUS_MAINTENANCE = 2;
+  STATION_STATUS_OFFLINE = 3;
+}
+
+// ---------- Daten ----------
+
+message Location {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+message Station {
+  string id = 1;
+  string name = 2;
+  string river = 3;
+  Location location = 4;
+  double normal_water_level = 5;    // cm
+  double warning_water_level = 6;   // cm
+  double critical_water_level = 7;  // cm
+  bool is_active = 8;
+  StationStatus status = 9;
+  WarningLevel current_warning_level = 10;  // vom Server berechnet
+}
+
+message Measurement {
+  string station_id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  double water_level = 3;   // cm
+  double flow_rate = 4;     // m³/s
+  double rainfall = 5;      // mm/h (letzte Stunde)
+  double temperature = 6;   // °C
+  int32 battery_level = 7;  // %
+  StationStatus status = 8;
+  WarningLevel warning_level = 9;  // vom Server berechnet
+}
+
+message Alert {
+  string station_name = 1;
+  string river = 2;
+  Measurement measurement = 3;  // letzte Messung der Station
+}
+
+// ---------- Requests / Responses ----------
+
+message ListStationsRequest {
+  optional string river = 1;      // nicht gesetzt = alle Fluesse
+  optional bool is_active = 2;    // nicht gesetzt = aktive und inaktive
+  WarningLevel warning_level = 3; // UNSPECIFIED = nicht filtern
+}
+
+message ListStationsResponse {
+  repeated Station stations = 1;
+}
+
+message GetStationRequest {
+  string station_id = 1;  // Pflicht
+}
+
+message GetLatestMeasurementRequest {
+  string station_id = 1;  // Pflicht
+}
+
+message ListMeasurementsRequest {
+  string station_id = 1;                      // Pflicht
+  google.protobuf.Timestamp from_time = 2;    // optional, inklusive ("from" ist in Python ein Schluesselwort)
+  google.protobuf.Timestamp to_time = 3;      // optional, inklusive
+  optional int32 limit = 4;                   // nicht gesetzt = 100, erlaubt 1 bis 1000
+  WarningLevel warning_level = 5;             // UNSPECIFIED = nicht filtern
+}
+
+message ListMeasurementsResponse {
+  string station_id = 1;
+  repeated Measurement measurements = 2;
+}
+
+message ListAlertsRequest {
+  optional string river = 1;
+  WarningLevel warning_level = 2;  // UNSPECIFIED, WARNING oder CRITICAL
+}
+
+message ListAlertsResponse {
+  repeated Alert alerts = 1;
+}
+
+message SubscribeMeasurementsRequest {
+  string station_id = 1;           // Pflicht
+  WarningLevel warning_level = 2;  // optional: nur Messungen mit dieser Warnstufe
+}
