@@ -6,6 +6,8 @@ import com.example.floodmonitor.model.WarningLevel;
 import com.example.floodmonitor.service.MeasurementBroadcaster;
 import io.grpc.Status;
 import io.grpc.stub.ServerCallStreamObserver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayDeque;
 import java.util.Queue;
@@ -21,6 +23,8 @@ import java.util.function.Consumer;
  *   StreamObserver nie gleichzeitig. Nach dem Ende (closed) wird nichts mehr gesendet.
  */
 class MeasurementSubscription implements Consumer<Measurement> {
+
+    private static final Logger log = LoggerFactory.getLogger(MeasurementSubscription.class);
 
     private final ServerCallStreamObserver<com.example.floodmonitor.grpc.v1.Measurement> observer;
     private final String stationId;
@@ -42,7 +46,12 @@ class MeasurementSubscription implements Consumer<Measurement> {
     synchronized void start(MeasurementBroadcaster broadcaster) {
         observer.setOnCancelHandler(this::cancelled);   // Client bricht ab oder Deadline abgelaufen
         observer.setOnReadyHandler(this::drain);        // Client kann wieder Daten annehmen
-        unsubscribe = broadcaster.subscribe(this);      // ab jetzt kommen nur NEUE Messungen
+        Runnable remove = broadcaster.subscribe(this);  // ab jetzt kommen nur NEUE Messungen
+        unsubscribe = () -> {
+            remove.run();
+            log.info("Abo für {} beendet, aktive Abos: {}", stationId, broadcaster.subscriberCount());
+        };
+        log.info("Abo für {} gestartet, aktive Abos: {}", stationId, broadcaster.subscriberCount());
     }
 
     /** Wird vom Simulations-Thread fuer jede neue Messung aufgerufen. */
@@ -82,6 +91,7 @@ class MeasurementSubscription implements Consumer<Measurement> {
         queue.clear();
         if (unsubscribe != null) {
             unsubscribe.run();
+            unsubscribe = null;
         }
     }
 }
