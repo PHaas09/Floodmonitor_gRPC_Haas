@@ -6,6 +6,7 @@ import com.example.floodmonitor.model.StationStatus;
 import com.example.floodmonitor.model.WarningLevel;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
@@ -20,8 +21,14 @@ import java.time.Instant;
 @Component
 public class WarningLevelCalculator {
 
-    /** Ist die letzte Messung aelter, gilt sie nicht mehr als aktuell. */
-    private static final Duration MAX_AGE = Duration.ofMinutes(5);
+    /** Ist die letzte Messung aelter, gilt sie als veraltet (Warnstufe UNKNOWN). */
+    public static final Duration MAX_AGE = Duration.ofMinutes(5);
+
+    private final Clock clock;   // austauschbar, damit Tests die Zeit festlegen koennen
+
+    public WarningLevelCalculator(Clock clock) {
+        this.clock = clock;
+    }
 
     public WarningLevel calculate(Station station, double waterLevel) {
         if (Double.isNaN(waterLevel) || waterLevel < 0) {
@@ -41,9 +48,14 @@ public class WarningLevelCalculator {
         if (!station.isActive() || station.getStatus() == StationStatus.OFFLINE || latest == null) {
             return WarningLevel.UNKNOWN;
         }
-        if (latest.timestamp().isBefore(Instant.now().minus(MAX_AGE))) {
+        if (isOutdated(latest)) {
             return WarningLevel.UNKNOWN;
         }
         return latest.warningLevel();
+    }
+
+    /** Veraltet = aelter als 5 Minuten (genau 5 Minuten gilt noch als aktuell). */
+    public boolean isOutdated(Measurement measurement) {
+        return measurement.timestamp().isBefore(Instant.now(clock).minus(MAX_AGE));
     }
 }

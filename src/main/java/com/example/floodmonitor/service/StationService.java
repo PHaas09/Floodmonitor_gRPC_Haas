@@ -26,9 +26,13 @@ public class StationService {
         this.calculator = calculator;
     }
 
-    /** Alle Stationen. Jeder Filter ist optional (null = nicht filtern). */
+    /** Fuer REST: Warnstufe als Text. */
     public List<Station> getStations(String river, Boolean isActive, String warningLevel) {
-        WarningLevel level = QueryParams.parseWarningLevel(warningLevel);
+        return getStations(river, isActive, QueryParams.parseWarningLevel(warningLevel));
+    }
+
+    /** Alle Stationen. Jeder Filter ist optional (null = nicht filtern). */
+    public List<Station> getStations(String river, Boolean isActive, WarningLevel level) {
         List<Station> result = new ArrayList<>();
         for (Station station : stationRepository.findAll()) {
             updateWarningLevel(station);

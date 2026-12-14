@@ -12,54 +12,61 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
-/** Logik fuer Messwerte: speichern, Historie, Statistik und Warnungen. */
+/** Logik fuer Messwerte: speichern, Historie, Statistik und Warnungen. Wird von REST und gRPC benutzt. */
 @Service
 public class MeasurementService {
 
     private final MeasurementRepository measurementRepository;
     private final StationService stationService;
     private final WarningLevelCalculator calculator;
+    private final MeasurementBroadcaster broadcaster;
 
     public MeasurementService(MeasurementRepository measurementRepository, StationService stationService,
-                              WarningLevelCalculator calculator) {
+                              WarningLevelCalculator calculator, MeasurementBroadcaster broadcaster) {
         this.measurementRepository = measurementRepository;
         this.stationService = stationService;
         this.calculator = calculator;
+        this.broadcaster = broadcaster;
     }
 
-    /** Speichert eine Messung. Die Warnstufe wird HIER am Server berechnet. */
+    /** Speichert eine Messung. Die Warnstufe wird HIER am Server berechnet. Danach bekommen alle Abos die Messung. */
     public Measurement save(Measurement measurement) {
         Station station = stationService.getStation(measurement.stationId());
         WarningLevel level = calculator.calculate(station, measurement.waterLevel());
         Measurement saved = measurement.withWarningLevel(level);
         measurementRepository.save(saved);
         station.setStatus(saved.status());
+        broadcaster.publish(saved);
         return saved;
     }
 
     public Measurement getLatest(String stationId) {
-        stationService.getStation(stationId);   // 404, wenn es die Station nicht gibt
+        stationService.getStation(stationId);   // NotFound, wenn es die Station nicht gibt
         return measurementRepository.findLatest(stationId)
                 .orElseThrow(() -> new NotFoundException("Für Station " + stationId + " gibt es noch keine Messung"));
     }
 
-    /** Historische Messwerte, neueste zuerst, mit optionalen Filtern. */
+    /** Fuer REST: Parameter als Text. */
     public List<Measurement> getHistory(String stationId, String from, String to, Integer limit, String warningLevel) {
+        return getHistory(stationId, QueryParams.parseTime("from", from), QueryParams.parseTime("to", to),
+                limit, QueryParams.parseWarningLevel(warningLevel));
+    }
+
+    /** Historische Messwerte, neueste zuerst. Alle Filter optional (null = nicht filtern, limit null = 100). */
+    public List<Measurement> getHistory(String stationId, Instant from, Instant to, Integer limit, WarningLevel level) {
         stationService.getStation(stationId);
-        Instant fromTime = QueryParams.parseTime("from", from);
-        Instant toTime = QueryParams.parseTime("to", to);
-        QueryParams.checkRange(fromTime, toTime);
+        QueryParams.checkRange(from, to);
         int maxResults = QueryParams.checkLimit(limit);
-        WarningLevel level = QueryParams.parseWarningLevel(warningLevel);
 
         List<Measurement> all = measurementRepository.findByStation(stationId);
         Collections.reverse(all);   // neueste zuerst
 
         List<Measurement> result = new ArrayList<>();
         for (Measurement m : all) {
-            if (isInRange(m, fromTime, toTime) && (level == null || m.warningLevel() == level)) {
+            if (isInRange(m, from, to) && (level == null || m.warningLevel() == level)) {
                 result.add(m);
                 if (result.size() == maxResults) {
                     break;
@@ -109,22 +116,32 @@ public class MeasurementService {
                 round(sumFlowRate / count), round(sumRainfall), warnings, criticals);
     }
 
-    /** Aktuelle Warnungen: Stationen mit WARNING oder CRITICAL (CRITICAL zuerst). */
-    public List<Alert> getAlerts(String warningLevel, String river) {
-        WarningLevel filter = QueryParams.parseWarningLevel(warningLevel);
-        List<Alert> alerts = new ArrayList<>();
-        for (Station station : stationService.getStations(river, null, null)) {
-            WarningLevel level = station.getCurrentWarningLevel();
+    /**
+     * Aktuelle Warnungen: die letzte Messung jeder Station, wenn deren Warnstufe WARNING oder CRITICAL ist
+     * und die Messung nicht veraltet ist. CRITICAL zuerst.
+     */
+    public List<Measurement> getAlertMeasurements(String river, WarningLevel filter) {
+        List<Measurement> alerts = new ArrayList<>();
+        for (Station station : stationService.getStations(river, null, (WarningLevel) null)) {
+            WarningLevel level = station.getCurrentWarningLevel();   // ist UNKNOWN, wenn veraltet
             boolean isWarning = level == WarningLevel.WARNING || level == WarningLevel.CRITICAL;
             if (!isWarning || (filter != null && level != filter)) {
                 continue;
             }
-            Measurement latest = measurementRepository.findLatest(station.getId()).orElseThrow();
-            alerts.add(new Alert(station.getId(), station.getName(), station.getRiver(),
-                    level, latest.waterLevel(), latest.timestamp()));
+            measurementRepository.findLatest(station.getId()).ifPresent(alerts::add);
         }
-        alerts.sort((a, b) -> Boolean.compare(b.warningLevel() == WarningLevel.CRITICAL,
-                a.warningLevel() == WarningLevel.CRITICAL));
+        alerts.sort(Comparator.comparing((Measurement m) -> m.warningLevel() != WarningLevel.CRITICAL));
+        return alerts;
+    }
+
+    /** Fuer REST: Warnungen als Alert-DTO. */
+    public List<Alert> getAlerts(String warningLevel, String river) {
+        List<Alert> alerts = new ArrayList<>();
+        for (Measurement m : getAlertMeasurements(river, QueryParams.parseWarningLevel(warningLevel))) {
+            Station station = stationService.getStation(m.stationId());
+            alerts.add(new Alert(station.getId(), station.getName(), station.getRiver(),
+                    m.warningLevel(), m.waterLevel(), m.timestamp()));
+        }
         return alerts;
     }
 

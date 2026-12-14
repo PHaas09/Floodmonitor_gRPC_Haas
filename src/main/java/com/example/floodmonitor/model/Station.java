@@ -21,8 +21,9 @@ public class Station {
     @JsonProperty("isActive")               // sonst wuerde Jackson das Feld "active" nennen
     private final boolean active;
 
-    private StationStatus status;
-    private WarningLevel currentWarningLevel = WarningLevel.UNKNOWN;
+    // volatile: wird vom Simulations-Thread geschrieben und von Anfrage-Threads gelesen
+    private volatile StationStatus status;
+    private volatile WarningLevel currentWarningLevel = WarningLevel.UNKNOWN;
 
     public Station(String id, String name, String river, Location location,
                    double normalWaterLevel, double warningWaterLevel, double criticalWaterLevel,
