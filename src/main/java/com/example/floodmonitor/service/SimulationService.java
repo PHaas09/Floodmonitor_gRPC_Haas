@@ -32,15 +32,18 @@ public class SimulationService {
     private final MeasurementRepository measurementRepository;
     private final MeasurementService measurementService;
     private final boolean enabled;
+    private final double heavyRainProbability;
     private final Random random = new Random();
 
     public SimulationService(StationRepository stationRepository, MeasurementRepository measurementRepository,
                              MeasurementService measurementService,
-                             @Value("${simulation.enabled:true}") boolean enabled) {
+                             @Value("${simulation.enabled:true}") boolean enabled,
+                             @Value("${simulation.heavy-rain-probability:0.02}") double heavyRainProbability) {
         this.stationRepository = stationRepository;
         this.measurementRepository = measurementRepository;
         this.measurementService = measurementService;
         this.enabled = enabled;
+        this.heavyRainProbability = heavyRainProbability;
     }
 
     /** Wird alle simulation.interval Millisekunden aufgerufen. */
@@ -71,11 +74,17 @@ public class SimulationService {
             return;
         }
         Measurement previous = measurementRepository.findLatest(station.getId()).orElse(null);
-        measurementService.save(nextMeasurement(station, previous, time, random));
+        measurementService.save(nextMeasurement(station, previous, time, random, heavyRainProbability));
     }
 
     /** Berechnet aus der vorherigen Messung die naechste. Die Warnstufe setzt danach der MeasurementService. */
     public static Measurement nextMeasurement(Station station, Measurement previous, Instant time, Random random) {
+        return nextMeasurement(station, previous, time, random, 0.02);
+    }
+
+    /** heavyRainProbability: Wahrscheinlichkeit fuer Starkregen pro Messung (Standard 0.02, fuer Vorfuehrungen hoeher). */
+    public static Measurement nextMeasurement(Station station, Measurement previous, Instant time, Random random,
+                                              double heavyRainProbability) {
         // Startwerte, falls es noch keine Messung gibt
         double oldLevel = previous != null ? previous.waterLevel() : station.getNormalWaterLevel();
         double oldRain = previous != null ? previous.rainfall() : 0;
@@ -88,7 +97,7 @@ public class SimulationService {
         if (rain < 0.5) {
             rain = 0;                                // leichter Regen hoert auf
         }
-        if (random.nextDouble() < 0.02) {
+        if (random.nextDouble() < heavyRainProbability) {
             rain += 15 + random.nextDouble() * 25;   // Starkregen beginnt
         }
         rain = Math.min(rain, 80);
