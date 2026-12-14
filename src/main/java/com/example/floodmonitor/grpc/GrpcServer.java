@@ -4,6 +4,7 @@ import com.example.floodmonitor.exception.GrpcExceptionInterceptor;
 import io.grpc.Server;
 import io.grpc.ServerInterceptors;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
+import io.grpc.protobuf.services.ProtoReflectionService;
 import io.grpc.protobuf.services.ProtoReflectionServiceV1;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,7 +51,8 @@ public class GrpcServer implements SmartLifecycle {
         try {
             server = NettyServerBuilder.forAddress(new InetSocketAddress(address, port))
                     .addService(ServerInterceptors.intercept(service, exceptionInterceptor))
-                    .addService(ProtoReflectionServiceV1.newInstance())   // fuer grpcurl / Postman
+                    .addService(ProtoReflectionServiceV1.newInstance())   // Server Reflection fuer grpcurl / Postman
+                    .addService(ProtoReflectionService.newInstance())     // alte Version v1alpha (manche Tools)
                     .build()
                     .start();
             log.info("gRPC-Server läuft auf {}:{}", address, server.getPort());
