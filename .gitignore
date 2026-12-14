@@ -22,3 +22,8 @@ Thumbs.db
 # lokale Konfiguration mit echten Passwoertern niemals committen
 application-local.properties
 .env
+
+# Python-Client (Stubs werden beim Start erzeugt)
+client/generated/
+__pycache__/
+.venv/
