@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Tests der REST-Schnittstelle. Die Simulation ist ausgeschaltet,
  * jeder Test legt seine Messungen selbst an -> die Ergebnisse sind immer gleich.
  */
-@SpringBootTest(properties = {"simulation.enabled=false", "simulation.history-hours=0"})
+@SpringBootTest(properties = {"simulation.enabled=false", "simulation.history-hours=0", "grpc.server.enabled=false"})
 @AutoConfigureMockMvc
 class FloodMonitorApiTest {
 
