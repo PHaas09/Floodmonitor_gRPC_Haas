@@ -1,0 +1,41 @@
+// Nur fuer den Test: die Station-Nachricht, wie sie in Version 1.0 (vor dem Feld mean_flow_rate) aussah.
+// Damit wird geprueft, dass alte und neue Clients dieselben Bytes verstehen.
+syntax = "proto3";
+
+package floodmonitor.v1_0;
+
+option java_package = "com.example.floodmonitor.compat.v1_0";
+option java_multiple_files = true;
+
+enum WarningLevel {
+  WARNING_LEVEL_UNSPECIFIED = 0;
+  WARNING_LEVEL_NORMAL = 1;
+  WARNING_LEVEL_WARNING = 2;
+  WARNING_LEVEL_CRITICAL = 3;
+  WARNING_LEVEL_UNKNOWN = 4;
+}
+
+enum StationStatus {
+  STATION_STATUS_UNSPECIFIED = 0;
+  STATION_STATUS_ONLINE = 1;
+  STATION_STATUS_MAINTENANCE = 2;
+  STATION_STATUS_OFFLINE = 3;
+}
+
+message Location {
+  double latitude = 1;
+  double longitude = 2;
+}
+
+message Station {
+  string id = 1;
+  string name = 2;
+  string river = 3;
+  Location location = 4;
+  double normal_water_level = 5;
+  double warning_water_level = 6;
+  double critical_water_level = 7;
+  bool is_active = 8;
+  StationStatus status = 9;
+  WarningLevel current_warning_level = 10;
+}

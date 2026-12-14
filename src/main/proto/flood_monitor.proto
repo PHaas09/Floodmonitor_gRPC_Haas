@@ -75,6 +75,8 @@ message Station {
   bool is_active = 8;
   StationStatus status = 9;
   WarningLevel current_warning_level = 10;  // vom Server berechnet
+  // seit v1.1 (abwaertskompatibel): alte Clients ignorieren das unbekannte Feld 11
+  double mean_flow_rate = 11;               // m³/s bei normalem Wasserstand
 }
 
 message Measurement {

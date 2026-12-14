@@ -78,6 +78,7 @@ def print_station(s):
     print(f"  Position:    {s.location.latitude:.4f}, {s.location.longitude:.4f}")
     print(f"  Pegel cm:    normal {s.normal_water_level:.0f} / Warnung {s.warning_water_level:.0f}"
           f" / kritisch {s.critical_water_level:.0f}")
+    print(f"  Abfluss:     normal {s.mean_flow_rate:.0f} m³/s")
     print(f"  aktiv:       {'ja' if s.is_active else 'nein'}, Status {status_name(s.status)},"
           f" Warnstufe {level_name(s.current_warning_level)}")
 

@@ -42,6 +42,7 @@ public final class GrpcMapper {
                 .setIsActive(s.isActive())
                 .setStatus(toProto(s.getStatus()))
                 .setCurrentWarningLevel(toProto(s.getCurrentWarningLevel()))
+                .setMeanFlowRate(s.getMeanFlowRate())   // v1.1
                 .build();
     }
 
